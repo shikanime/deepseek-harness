@@ -165,6 +165,27 @@ function profileOptions(
  * @param effort - the profile's configured level.
  * @returns the level when this model supports it, otherwise undefined.
  */
+/**
+ * Drop plain-text reasoning replay from assistant messages. OpenAI-compatible
+ * endpoints reject reasoning_content and friends on replayed history —
+ * DeepSeek documents the field as response-only — so only encrypted replay
+ * state (reasoning_details, reasoning_opaque) survives, which providers need
+ * to continue reasoning.
+ */
+export function stripReasoningReplay(payload: unknown): unknown {
+  if (typeof payload !== 'object' || payload === null) return payload
+  const messages = (payload as { messages?: unknown }).messages
+  if (!Array.isArray(messages)) return payload
+  for (const message of messages as Array<Record<string, unknown>>) {
+    if (message.role === 'assistant') {
+      delete message.reasoning_content
+      delete message.reasoning
+      delete message.reasoning_text
+    }
+  }
+  return payload
+}
+
 function describableReasoningLevel(
   model: Model<Api>,
   effort: ReasoningEffortIdType | ModelThinkingLevel,
@@ -500,6 +521,7 @@ export class PiAiAdapter extends LlmAdapter {
       let lastResponse: ProviderResponse | undefined
       const events = snapshot.models.streamSimple(model, context, {
         ...profileOptions(profile, reasoning, apiKey),
+        onPayload: stripReasoningReplay,
         onResponse: (response) => { lastResponse = response },
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
