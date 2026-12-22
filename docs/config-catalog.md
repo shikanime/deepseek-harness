@@ -3083,6 +3083,13 @@ export interface PiAiProviderProfile {
   headers?: Record<string, string>
   /** Provider-neutral pi-ai reasoning level. */
   reasoning?: ModelThinkingLevel
+  /**
+   * Remove `reasoning_content`, `reasoning`, `reasoning_text`,
+   * `reasoning_details`, and `reasoning_opaque` from replayed assistant messages.
+   * Omission and `false` preserve every field. Enable only for gateways that
+   * reject these fields; providers requiring reasoning continuation need them.
+   */
+  stripReasoningReplay?: boolean
   /** Token budgets used by reasoning providers that support them. */
   thinkingBudgets?: ThinkingBudgets
   /** Prompt-cache retention preference. */

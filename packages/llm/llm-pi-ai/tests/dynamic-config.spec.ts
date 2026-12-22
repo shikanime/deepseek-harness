@@ -4,7 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
@@ -231,6 +231,63 @@ describe('request-level dynamic profiles', () => {
     await ctx.credentials.set(credentialRef('PI_DYNAMIC_KEY'), 'pk-two')
     await assemble(ctx, { provider: 'deepseek', model: 'deepseek-flash', messages: [] })
     expect(server.headers[1]?.authorization).toBe('Bearer pk-two')
+  })
+
+  it('applies reasoning replay stripping after live profile updates without changing durable replay', async () => {
+    vi.stubEnv('PI_DYNAMIC_KEY', '')
+    const dir = await home()
+    await writeFile(join(dir, '.credentials.yaml'), 'version: 1\nrefs:\n  PI_DYNAMIC_KEY: fake-key\n', { mode: 0o600 })
+    const reasoningEvents = [
+      JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: 'answer', reasoning_content: 'trace' }, finish_reason: null }] }),
+      JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 3, completion_tokens: 1 } }),
+      '[DONE]',
+    ]
+    const server = await mockServer([
+      { events: reasoningEvents },
+      { events: textEvents },
+      { events: textEvents },
+      { events: textEvents },
+    ])
+    const ctx = await boot(dir, { providers: { gateway: {
+      apiKeyEnv: 'PI_DYNAMIC_KEY',
+      api: 'openai-completions',
+      baseURL: server.url,
+      transport: 'sse',
+      models: [{ id: 'model' }],
+    } } })
+    const prompt = createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'hi' }] })
+    const options = { provider: 'gateway', model: 'model' }
+    const first = await assemble(ctx, { ...options, messages: [prompt] })
+    expect(first.finish).toEqual({ kind: 'stop' })
+    const durable = JSON.stringify(first.message)
+    const history = [prompt, first.message, prompt]
+    const replay = async (): Promise<void> => {
+      const result = await assemble(ctx, { ...options, messages: history })
+      expect(result.finish).toEqual({ kind: 'stop' })
+    }
+    const assistantAt = (index: number): Record<string, unknown> => {
+      const request = server.requests[index] as { messages?: Record<string, unknown>[] }
+      const assistant = request.messages?.find(message => message.role === 'assistant')
+      if (assistant === undefined) throw new Error('Expected a replayed assistant message')
+      return assistant
+    }
+
+    await replay()
+    expect(assistantAt(1)).toHaveProperty('reasoning_content')
+    expect(assistantAt(1)['reasoning_content']).toBe('trace')
+    expect(JSON.stringify(first.message)).toBe(durable)
+
+    await configurations.get(ctx)!.update({ providers: { gateway: { stripReasoningReplay: true } } })
+    await replay()
+    expect(assistantAt(2)).not.toHaveProperty('reasoning_content')
+    expect(JSON.stringify(first.message)).toBe(durable)
+
+    await configurations.get(ctx)!.update({ providers: { gateway: { stripReasoningReplay: false } } })
+    await replay()
+    expect(assistantAt(3)).toHaveProperty('reasoning_content')
+    expect(assistantAt(3)['reasoning_content']).toBe('trace')
+    expect(JSON.stringify(first.message)).toBe(durable)
+    expect(server.requests).toHaveLength(4)
   })
 
   it('re-registers routes in place when a captured retry policy changes', async () => {

@@ -162,6 +162,13 @@ export interface PiAiProviderProfile {
   headers?: Record<string, string>
   /** Provider-neutral pi-ai reasoning level. */
   reasoning?: ModelThinkingLevel
+  /**
+   * Remove `reasoning_content`, `reasoning`, `reasoning_text`,
+   * `reasoning_details`, and `reasoning_opaque` from replayed assistant messages.
+   * Omission and `false` preserve every field. Enable only for gateways that
+   * reject these fields; providers requiring reasoning continuation need them.
+   */
+  stripReasoningReplay?: boolean
   /** Token budgets used by reasoning providers that support them. */
   thinkingBudgets?: ThinkingBudgets
   /** Prompt-cache retention preference. */
@@ -216,6 +223,8 @@ export interface ResolvedPiAiProviderProfile
   provider: string
   /** Resolved display name for selectors and configuration surfaces. */
   displayName: string
+  /** Whether this route removes assistant reasoning replay fields before dispatch. */
+  stripReasoningReplay: boolean
   /** Validated credential reference, when one is configured. */
   apiKeyEnv?: CredentialRef
   /** Positive finite provider-idle interval after defaulting. */
@@ -385,6 +394,7 @@ const profile = z.object({
   defaultInput: z.array(z.union(MODALITIES)).default([...DEFAULT_INPUT]),
   headers: z.dict(z.string()),
   reasoning: z.union(THINKING_LEVELS),
+  stripReasoningReplay: z.boolean().default(false),
   thinkingBudgets,
   cacheRetention: z.union(['none', 'short', 'long']),
   transport: z.union(['sse', 'websocket', 'websocket-cached', 'auto']),
@@ -595,6 +605,7 @@ export function resolveProfiles(
       ...requestImageMaxBytes === undefined ? {} : { maxImageBytes: requestImageMaxBytes },
       provider,
       displayName,
+      stripReasoningReplay: source.stripReasoningReplay ?? false,
       ...apiKeyEnv === undefined ? {} : { apiKeyEnv: credentialRef(apiKeyEnv) },
       streamIdleTimeoutMs,
       maxRequestImageBytes,

@@ -153,6 +153,30 @@ function profileOptions(
 }
 
 /**
+ * Remove reasoning replay fields from assistant messages before dispatch.
+ * A route enables this with `stripReasoningReplay`; omission and `false`
+ * preserve the payload. The fields include encrypted replay state that
+ * providers requiring reasoning continuation need, so the opt-in is route-specific.
+ * @param payload - provider request parameters built by pi-ai.
+ * @returns the same payload object without assistant reasoning replay fields.
+ */
+export function stripReasoningReplay(payload: unknown): unknown {
+  if (typeof payload !== 'object' || payload === null) return payload
+  const messages = (payload as { messages?: unknown }).messages
+  if (!Array.isArray(messages)) return payload
+  for (const message of messages as Array<Record<string, unknown>>) {
+    if (message.role === 'assistant') {
+      delete message.reasoning_content
+      delete message.reasoning
+      delete message.reasoning_text
+      delete message.reasoning_details
+      delete message.reasoning_opaque
+    }
+  }
+  return payload
+}
+
+/**
  * The profile default this exact model can actually take, for DESCRIBING it.
  * A configured level the model does not support yields none rather than
  * throwing: `resolveModel` builds the model catalog, and a catalog that fails
@@ -500,6 +524,7 @@ export class PiAiAdapter extends LlmAdapter {
       let lastResponse: ProviderResponse | undefined
       const events = snapshot.models.streamSimple(model, context, {
         ...profileOptions(profile, reasoning, apiKey),
+        ...profile.stripReasoningReplay ? { onPayload: stripReasoningReplay } : {},
         onResponse: (response) => { lastResponse = response },
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },

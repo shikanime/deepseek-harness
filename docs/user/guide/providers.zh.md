@@ -215,6 +215,25 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
 
 全部开关、各自接受的取值，以及接受它们的协议，都列在[生成的 `dsh-llm-pi-ai` 配置参考](../../config-catalog.zh.md#deepseek-aidsh-llm-pi-ai)的 `PiAiCompatProfile` 之下——该参考派生自源码，因此不会落后于适配器实际接受的内容。
 
+### 回放的推理字段
+
+某些严格的 OpenAI 兼容网关会在回放 assistant 消息时拒绝推理元数据。只在 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 的该路由上设置 `stripReasoningReplay: true`：
+
+```yaml
+- id: llm-pi-ai
+  config:
+    providers:
+      my-gateway:
+        apiKeyEnv: GATEWAY_API_KEY
+        api: openai-completions
+        baseURL: https://gateway.example/v1
+        stripReasoningReplay: true
+        models:
+          - id: my-model
+```
+
+下一次请求会从 assistant 历史中省略 `reasoning_content`、`reasoning`、`reasoning_text`、`reasoning_details` 和 `reasoning_opaque`。省略该字段或设为 `false` 会保留它们。Session 日志保留原始消息和回放状态。提供方需要推理续接或加密回放状态时，请保持关闭。
+
 ### 由部署方提供的提供商
 
 部署方可以把提供商条目写入 home patch（`$DSH_HOME/cordis.patch.yml`），从而为这台机器上的每个 profile 提供提供商。每个条目对应一个提供商：`provider` 是它的 ID，与它并列的是该提供商在 profile 自身文件中使用的同一组字段。
@@ -244,6 +263,7 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
 - **获取可用模型提示既没有 `data` 数组也没有 `models` 对象**：端点返回的列表格式不在探测的读取范围内。请手动输入模型。
 - **密钥与地址都正确，网关却拒绝每一个请求**：它的请求形状与 OpenAI 不同。先在 `openai-completions` 路由上设 `compat.maxTokensField: max_tokens`，在 Responses 路由上设 `compat.supportsDeveloperRole: false`。
 - **只有推理模型失败**：在 Responses 路由上，pi-ai 把它们的系统提示词以 `developer` 角色发出，而网关拒绝该角色；设 `compat.supportsDeveloperRole: false`。`api.openai.com` 以外的 `openai-completions` 路由发送 `system`；网关要求 `developer` 时设 `compat.supportsDeveloperRole: true`。
+- **网关以 422 `extra_forbidden` 拒绝回放的推理**：按上文「回放的推理字段」在该路由上设置 `stripReasoningReplay: true`。提供方需要推理回放时请保持关闭。
 - **手动录入的模型没有推理等级菜单**：该模型没有声明任何等级。在该模型的**模型选项**中打开**推理等级**，或在 `cordis.patch.yml` 中给该模型加上 `reasoningEfforts`。
 - **请求因模型拒绝 `none` 或关闭思考而失败**：该模型声明了 `off`，但不支持关闭思考。在**模型选项**中删除它的 Off 行，或从它的 `reasoningEfforts` 中删除 `off`。然后在模型选择器里为该模型重新选择一个推理等级：之前选过的 Off 仍然保存着，替换之前请求会以 `UNSUPPORTED_REASONING_EFFORT` 失败。
 - **`off` 无法让 DeepSeek 模型停止思考**：在 `openai-completions` 上，留空的 `off` 不发送任何推理字段，默认思考的端点就继续思考。请在模型或路由上设置 `compat.thinkingFormat: deepseek`。

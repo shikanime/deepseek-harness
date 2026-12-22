@@ -57,6 +57,18 @@ describe('reasoning schema boundary', () => {
   })
 })
 
+describe('reasoning replay schema boundary', () => {
+  it('defaults to off and resolves an explicit opt-in', () => {
+    const omitted = routeWith({})() as Options
+    expect(resolveProfiles(omitted.providers).get('acme-gateway')?.stripReasoningReplay).toBe(false)
+    const disabled = routeWith({ stripReasoningReplay: false })() as Options
+    expect(resolveProfiles(disabled.providers).get('acme-gateway')?.stripReasoningReplay).toBe(false)
+    const enabled = routeWith({ stripReasoningReplay: true })() as Options
+    expect(resolveProfiles(enabled.providers).get('acme-gateway')?.stripReasoningReplay).toBe(true)
+    expect(routeWith({ stripReasoningReplay: 'yes' })).toThrow()
+  })
+})
+
 describe('modality schema boundary', () => {
   it('rejects a modality pi-ai does not know, at either level', () => {
     expect(configWith({ input: ['audio'] })).toThrow(/expected/)

@@ -35,9 +35,12 @@
 /configure-models/advanced-configuration/request-compatibility:
   en: cf531ba5fa83ecea
   zh: 131cd734cfc06091
+/configure-models/advanced-configuration/replayed-reasoning-fields:
+  en: e20fd5425d307c18
+  zh: 8aee50a6c313f952
 /configure-models/advanced-configuration/providers-supplied-by-a-deployment:
   en: 0b73233f039e4818
   zh: d377cca36fdc812f
 /configure-models/troubleshooting:
-  en: 41bc83a17e81cbdc
-  zh: 278f81e32550272c
+  en: 5f04ce1fe9d64f13
+  zh: ad4ec49d55a3181b
